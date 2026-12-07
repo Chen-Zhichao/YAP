@@ -310,7 +310,11 @@ def load_library(directory, manifest_sha256, geometry, *, pitch_um, maximum_byte
     historical_material = document["material_source_binding"]
     registry.validate_material_provenance(material,current_material,historical_material)
     computed = native("exp12_prepared_layer_geometry").cu_elastic_geometry_integrals(arrays["E"],arrays["weights"])
-    require(all(np.array_equal(a,arrays[k]) for a,k in zip(computed,("cu_lambda","cu_shear","cu_thermal"))),
+    # Recomputing with another CPU/BLAS build changes rounding (observed up to 3e-13 of
+    # the array scale), so compare within 1e-10 of each stored array's largest magnitude.
+    require(all(a.shape == arrays[k].shape
+                and np.max(np.abs(a-arrays[k])) <= 1e-10*np.max(np.abs(arrays[k]))
+                for a,k in zip(computed,("cu_lambda","cu_shear","cu_thermal"))),
         "recomputed Cu geometry integrals differ")
     if changed_footprint:
         area = geometry["width_mm"]*geometry["length_mm"]
